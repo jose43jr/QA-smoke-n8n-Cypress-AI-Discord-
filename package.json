@@ -1,0 +1,14 @@
+{
+  "name": "qa-automation-hub",
+  "private": true,
+  "version": "0.1.0",
+  "description": "n8n + Cypress + GitHub Actions + AI triage + Discord notifications",
+  "type": "module",
+  "scripts": {
+    "test:smoke": "cypress run --spec \"cypress/e2e/*.cy.js\"",
+    "test:smoke:headed": "cypress run --headed --spec \"cypress/e2e/*.cy.js\""
+  },
+  "devDependencies": {
+    "cypress": "^13.17.0"
+  }
+}

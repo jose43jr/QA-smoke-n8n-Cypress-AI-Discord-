@@ -1,0 +1,201 @@
+{
+  "name": "QA Results (template)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "qa/results",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook_results",
+      "name": "Webhook - Results",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [260, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$env.QA_RESULTS_TOKEN}}",
+              "value2": "={{$headers['x-qa-token'] || ''}}",
+              "operation": "equals"
+            }
+          ]
+        }
+      },
+      "id": "if_token",
+      "name": "IF - Token OK",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [520, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.status}}",
+              "value2": "fail",
+              "operation": "equals"
+            }
+          ]
+        }
+      },
+      "id": "if_failed",
+      "name": "IF - Failed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [760, 300]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            { "name": "title", "value": "={{'QA Smoke: FALHOU'}}" },
+            {
+              "name": "content",
+              "value": "={{'Base: ' + $json.baseUrl + '\\nRun: ' + $json.runUrl + '\\nCommit: ' + $json.sha + '\\n\\nLog (trecho):\\n' + ($json.logSnippet || '')}}"
+            }
+          ]
+        }
+      },
+      "id": "set_prompt",
+      "name": "Set - AI Prompt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [1000, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/responses",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Accept", "value": "application/json" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"model\": ($env.OPENAI_MODEL || 'gpt-4.1-mini'), \"input\": [ { \"role\": \"system\", \"content\": [ { \"type\": \"text\", \"text\": \"Voce e um engenheiro de QA senior. Analise falhas do Cypress. Responda em portugues, com causa provavel e proximo passo tecnico. Seja objetivo.\" } ] }, { \"role\": \"user\", \"content\": [ { \"type\": \"text\", \"text\": $json.content } ] } ] } }}",
+        "options": {}
+      },
+      "id": "http_ai",
+      "name": "OpenAI - Analyze (HTTP)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1240, 220],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "OpenAI Key (Header Auth)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "discordText",
+              "value": "={{'QA Smoke: FALHOU\\nBase: ' + $node['Webhook - Results'].json.baseUrl + '\\nRun: ' + $node['Webhook - Results'].json.runUrl + '\\n\\nIA:\\n' + ($json.output?.[0]?.content?.[0]?.text || $json.output_text || '')}}"
+            }
+          ]
+        }
+      },
+      "id": "set_discord_fail",
+      "name": "Set - Discord (fail)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [1480, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.DISCORD_WEBHOOK_URL}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"content\": $json.discordText} }}",
+        "options": {}
+      },
+      "id": "http_discord_fail",
+      "name": "Discord - Notify (fail)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1720, 220]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "discordText",
+              "value": "={{'QA Smoke: PASSOU\\nBase: ' + $json.baseUrl + '\\nRun: ' + $json.runUrl + '\\nCommit: ' + $json.sha}}"
+            }
+          ]
+        }
+      },
+      "id": "set_discord_pass",
+      "name": "Set - Discord (pass)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [1000, 420]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.DISCORD_WEBHOOK_URL}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\"content\": $json.discordText} }}",
+        "options": {}
+      },
+      "id": "http_discord_pass",
+      "name": "Discord - Notify (pass)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1240, 420]
+    }
+  ],
+  "connections": {
+    "Webhook - Results": {
+      "main": [[{ "node": "IF - Token OK", "type": "main", "index": 0 }]]
+    },
+    "IF - Token OK": {
+      "main": [
+        [{ "node": "IF - Failed", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "IF - Failed": {
+      "main": [
+        [{ "node": "Set - AI Prompt", "type": "main", "index": 0 }],
+        [{ "node": "Set - Discord (pass)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Set - AI Prompt": {
+      "main": [[{ "node": "OpenAI - Analyze (HTTP)", "type": "main", "index": 0 }]]
+    },
+    "OpenAI - Analyze (HTTP)": {
+      "main": [[{ "node": "Set - Discord (fail)", "type": "main", "index": 0 }]]
+    },
+    "Set - Discord (fail)": {
+      "main": [[{ "node": "Discord - Notify (fail)", "type": "main", "index": 0 }]]
+    },
+    "Set - Discord (pass)": {
+      "main": [[{ "node": "Discord - Notify (pass)", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "template"
+}

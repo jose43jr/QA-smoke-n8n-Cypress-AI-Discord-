@@ -1,0 +1,123 @@
+name: QA Smoke (Cypress)
+
+on:
+  workflow_dispatch:
+    inputs:
+      baseUrl:
+        description: "Base URL do ambiente (ex: https://seusite.com)"
+        required: true
+        type: string
+      callbackUrl:
+        description: "Webhook do n8n para receber o resultado (POST)"
+        required: true
+        type: string
+      callbackToken:
+        description: "Token opcional para proteger o webhook do n8n (vai no header x-qa-token)"
+        required: false
+        type: string
+      traceId:
+        description: "ID opcional para correlacionar execucoes"
+        required: false
+        type: string
+      suite:
+        description: "Nome da suite (ex: smoke)"
+        required: false
+        default: "smoke"
+        type: string
+
+  # Opcional: permite disparo via API usando repository_dispatch
+  repository_dispatch:
+    types: [n8n_trigger_test]
+
+jobs:
+  cypress-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install
+        run: npm ci
+
+      - name: Run Cypress
+        id: cypress
+        continue-on-error: true
+        env:
+          # workflow_dispatch
+          BASE_URL: ${{ inputs.baseUrl }}
+          SUITE: ${{ inputs.suite }}
+          TRACE_ID: ${{ inputs.traceId }}
+          CALLBACK_URL: ${{ inputs.callbackUrl }}
+          CALLBACK_TOKEN: ${{ inputs.callbackToken }}
+          # repository_dispatch (fallback)
+          RD_BASE_URL: ${{ github.event.client_payload.baseUrl }}
+          RD_SUITE: ${{ github.event.client_payload.suite }}
+          RD_TRACE_ID: ${{ github.event.client_payload.traceId }}
+          RD_CALLBACK_URL: ${{ github.event.client_payload.callbackUrl }}
+          RD_CALLBACK_TOKEN: ${{ github.event.client_payload.callbackToken }}
+          # Config de teste (prefira secrets para nao vazar dados)
+          SMOKE_H1_TEXT: ${{ secrets.SMOKE_H1_TEXT || github.event.client_payload.smokeH1Text }}
+          CONTACT_PATH: ${{ secrets.CONTACT_PATH }}
+          CONTACT_SUBMIT_ENABLED: ${{ secrets.CONTACT_SUBMIT_ENABLED }}
+          CONTACT_NAME: ${{ secrets.CONTACT_NAME }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+          CONTACT_MESSAGE: ${{ secrets.CONTACT_MESSAGE }}
+          CONTACT_NAME_SELECTOR: ${{ secrets.CONTACT_NAME_SELECTOR }}
+          CONTACT_EMAIL_SELECTOR: ${{ secrets.CONTACT_EMAIL_SELECTOR }}
+          CONTACT_MESSAGE_SELECTOR: ${{ secrets.CONTACT_MESSAGE_SELECTOR }}
+          CONTACT_SUBMIT_SELECTOR: ${{ secrets.CONTACT_SUBMIT_SELECTOR }}
+          CONTACT_SUCCESS_SELECTOR: ${{ secrets.CONTACT_SUCCESS_SELECTOR }}
+          CONTACT_SUCCESS_TEXT: ${{ secrets.CONTACT_SUCCESS_TEXT }}
+          CONTACT_SUCCESS_URL_INCLUDES: ${{ secrets.CONTACT_SUCCESS_URL_INCLUDES }}
+        run: |
+          if [ -z "$BASE_URL" ]; then BASE_URL="$RD_BASE_URL"; fi
+          if [ -z "$SUITE" ]; then SUITE="${RD_SUITE:-smoke}"; fi
+          if [ -z "$TRACE_ID" ]; then TRACE_ID="$RD_TRACE_ID"; fi
+          if [ -z "$CALLBACK_URL" ]; then CALLBACK_URL="$RD_CALLBACK_URL"; fi
+
+          echo "BASE_URL=$BASE_URL" >> $GITHUB_ENV
+          echo "SUITE=$SUITE" >> $GITHUB_ENV
+          echo "TRACE_ID=$TRACE_ID" >> $GITHUB_ENV
+          echo "CALLBACK_URL=$CALLBACK_URL" >> $GITHUB_ENV
+          if [ -z "$CALLBACK_TOKEN" ]; then CALLBACK_TOKEN="$RD_CALLBACK_TOKEN"; fi
+          echo "CALLBACK_TOKEN=$CALLBACK_TOKEN" >> $GITHUB_ENV
+
+          echo "Running Cypress against $BASE_URL (suite: $SUITE)"
+          npx cypress run --spec "cypress/e2e/*.cy.js" --config baseUrl="$BASE_URL" 2>&1 | tee cypress-run.log
+
+      - name: Upload Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cypress-artifacts
+          if-no-files-found: ignore
+          path: |
+            cypress-run.log
+            cypress/screenshots
+            cypress/videos
+
+      - name: Post Result to n8n
+        if: always()
+        env:
+          CALLBACK_URL: ${{ env.CALLBACK_URL }}
+          CALLBACK_TOKEN: ${{ env.CALLBACK_TOKEN }}
+          CYPRESS_OUTCOME: ${{ steps.cypress.outcome }}
+          BASE_URL: ${{ env.BASE_URL }}
+          SUITE: ${{ env.SUITE }}
+          TRACE_ID: ${{ env.TRACE_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          LOG_PATH: cypress-run.log
+        run: node scripts/post-result.mjs
+
+      - name: Fail job if tests failed
+        if: ${{ steps.cypress.outcome != 'success' }}
+        run: exit 1

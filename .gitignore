@@ -1,0 +1,17 @@
+node_modules/
+.DS_Store
+
+# Cypress artifacts
+cypress/screenshots/
+cypress/videos/
+cypress/downloads/
+cypress/results/
+
+# Logs / local outputs
+*.log
+dist/
+
+# Local secrets
+.env
+.env.local
+

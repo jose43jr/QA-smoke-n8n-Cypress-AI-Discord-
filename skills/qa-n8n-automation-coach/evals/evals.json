@@ -1,0 +1,23 @@
+{
+  "skill_name": "qa-n8n-automation-coach",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Meu node GitHub - Dispatch workflow no n8n retorna 422. O que eu corrijo?",
+      "expected_output": "Identifica falta de inputs no workflow_dispatch, fornece jsonBody correto com ref/baseUrl/callbackUrl/callbackToken/traceId/suite e sugere reteste.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "A run no GitHub termina, mas o QA Results no n8n nao recebe callback. Como depuro?",
+      "expected_output": "Checa callbackUrl, publicacao do webhook, token x-qa-token, passo Post Result to n8n e orienta isolamento do ponto de falha.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Meu fluxo funciona, mas expus token no JSON exportado. Como deixo producao segura?",
+      "expected_output": "Instrui rotacao imediata de segredos e migracao para credenciais/env vars sem hardcode de PAT, AI key e discord webhook.",
+      "files": []
+    }
+  ]
+}

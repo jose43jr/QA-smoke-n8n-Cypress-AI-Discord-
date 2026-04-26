@@ -1,0 +1,127 @@
+{
+  "name": "QA Runner (template)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "qa/run",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook_run",
+      "name": "Webhook - Run",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [260, 240]
+    },
+    {
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "mode": "everyDay",
+              "hour": 8,
+              "minute": 0
+            }
+          ]
+        }
+      },
+      "id": "cron_daily",
+      "name": "Cron - Daily 08:00",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [260, 420]
+    },
+    {
+      "parameters": {
+        "mode": "passThrough"
+      },
+      "id": "merge_triggers",
+      "name": "Merge Triggers",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2,
+      "position": [520, 320]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            {
+              "name": "baseUrl",
+              "value": "={{$json.baseUrl || $env.QA_BASE_URL}}"
+            },
+            {
+              "name": "suite",
+              "value": "={{$json.suite || 'smoke'}}"
+            },
+            {
+              "name": "traceId",
+              "value": "={{$json.traceId || $execution.id}}"
+            },
+            {
+              "name": "callbackUrl",
+              "value": "={{$env.QA_RESULTS_WEBHOOK_URL}}"
+            },
+            {
+              "name": "callbackToken",
+              "value": "={{$env.QA_RESULTS_TOKEN}}"
+            }
+          ]
+        }
+      },
+      "id": "set_inputs",
+      "name": "Set Inputs",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [760, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.GITHUB_DISPATCH_URL}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Accept", "value": "application/vnd.github+json" },
+            { "name": "X-GitHub-Api-Version", "value": "2022-11-28" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"ref\": ($env.GITHUB_REF || \"main\"), \"inputs\": { \"baseUrl\": $json.baseUrl, \"callbackUrl\": $json.callbackUrl, \"callbackToken\": $json.callbackToken, \"traceId\": $json.traceId, \"suite\": $json.suite } } }}",
+        "options": {}
+      },
+      "id": "http_dispatch",
+      "name": "GitHub - Dispatch workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1010, 320],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "GitHub PAT (Header Auth)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - Run": {
+      "main": [[{ "node": "Merge Triggers", "type": "main", "index": 0 }]]
+    },
+    "Cron - Daily 08:00": {
+      "main": [[{ "node": "Merge Triggers", "type": "main", "index": 1 }]]
+    },
+    "Merge Triggers": {
+      "main": [[{ "node": "Set Inputs", "type": "main", "index": 0 }]]
+    },
+    "Set Inputs": {
+      "main": [[{ "node": "GitHub - Dispatch workflow", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "template"
+}
